@@ -20,20 +20,18 @@ export function getKeyboardViewportState(input: {
   windowInnerHeight: number;
   visualViewportHeight?: number;
   telegramViewportHeight?: number;
+  telegramStableHeight?: number;
   visualViewportOffsetTop?: number;
 }) {
-  const viewportHeight = Math.min(
-    ...[input.visualViewportHeight, input.telegramViewportHeight, input.windowInnerHeight].filter(
-      (height): height is number => typeof height === 'number' && height > 0
-    )
-  );
-  const keyboardOffset = Math.max(0, input.windowInnerHeight - viewportHeight - (input.visualViewportOffsetTop ?? 0));
+  const visualTop = Math.max(0, input.visualViewportOffsetTop ?? 0);
+  const visualBottom = Math.min(input.windowInnerHeight, visualTop + (input.visualViewportHeight || input.windowInnerHeight));
+  const viewportBottom = Math.min(visualBottom, input.telegramStableHeight || input.telegramViewportHeight || visualBottom);
+  const keyboardOffset = input.windowInnerHeight - visualBottom;
 
   return {
-    viewportHeight,
+    viewportHeight: Math.max(0, Math.min(visualBottom, input.telegramViewportHeight || visualBottom) - visualTop),
+    viewportBottomOffset: input.windowInnerHeight - viewportBottom,
     keyboardOffset,
-    keyboardSpace: Math.min(keyboardOffset, 220),
-    keyboardLift: -Math.min(keyboardOffset * 0.58, 220),
     isKeyboardOpen: keyboardOffset > 80
   };
 }
@@ -167,6 +165,8 @@ function WorkoutApp({ store }: { store: ScreenData }) {
   const pendingStartup = useRef<ReturnType<typeof readStartup> | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const previousUserTabRef = useRef<UserTab>('templates');
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusHistory = useRef(false);
 
   useEffect(() => {
     initTelegramApp();
@@ -184,12 +184,12 @@ function WorkoutApp({ store }: { store: ScreenData }) {
         windowInnerHeight: window.innerHeight,
         visualViewportHeight: viewport?.height,
         telegramViewportHeight: window.Telegram?.WebApp.viewportHeight,
+        telegramStableHeight: window.Telegram?.WebApp.viewportStableHeight,
         visualViewportOffsetTop: viewport?.offsetTop
       });
       root.style.setProperty('--app-viewport-height', `${viewportState.viewportHeight}px`);
-      root.style.setProperty('--keyboard-offset', `${viewportState.keyboardOffset}px`);
-      root.style.setProperty('--keyboard-space', `${viewportState.keyboardSpace}px`);
-      root.style.setProperty('--keyboard-lift', `${viewportState.keyboardLift}px`);
+      root.style.setProperty('--app-viewport-top', `${Math.max(0, viewport?.offsetTop ?? 0)}px`);
+      root.style.setProperty('--app-viewport-bottom', `${viewportState.viewportBottomOffset}px`);
       setKeyboardOpen(viewportState.isKeyboardOpen);
     }
 
@@ -205,11 +205,17 @@ function WorkoutApp({ store }: { store: ScreenData }) {
       window.removeEventListener('resize', updateViewportVars);
       window.Telegram?.WebApp.offEvent?.('viewportChanged', updateViewportVars);
       root.style.removeProperty('--app-viewport-height');
-      root.style.removeProperty('--keyboard-offset');
-      root.style.removeProperty('--keyboard-space');
-      root.style.removeProperty('--keyboard-lift');
+      root.style.removeProperty('--app-viewport-top');
+      root.style.removeProperty('--app-viewport-bottom');
     };
   }, []);
+
+  useEffect(() => {
+    if (view !== 'history' || !focusHistory.current) return;
+    focusHistory.current = false;
+    window.scrollTo(0, 0);
+    headingRef.current?.focus({ preventScroll: true });
+  }, [view]);
 
   useEffect(() => {
     function updateEditableFocus() {
@@ -340,13 +346,14 @@ function WorkoutApp({ store }: { store: ScreenData }) {
     const session = await api.post<WorkoutSession>('/api/sessions/start', { templateId });
     draft.restore(session);
     setView('session');
+    window.scrollTo(0, 0);
   }
 
   async function completeSession(applyToTemplate: boolean) {
     const activeSession = draft.read();
     if (!activeSession || completingSession.current === activeSession.id) return;
     const validationError = getSessionCompletionValidationError(activeSession);
-    if (validationError) return setMessage(validationError);
+    if (validationError) return validationError;
     completingSession.current = activeSession.id;
     try {
       const completed = await completeWorkoutRequest({
@@ -358,14 +365,15 @@ function WorkoutApp({ store }: { store: ScreenData }) {
       if (completed.updatedTemplate) recordTemplate(store, completed.updatedTemplate.id, completed.updatedTemplate);
       else if (applyToTemplate) store.invalidate('/api/templates');
     } catch (error) {
-      return setMessage(getUserFacingApiError(error, 'Не удалось завершить тренировку. Попробуйте ещё раз.'));
+      return getUserFacingApiError(error, 'Не удалось завершить тренировку. Попробуйте ещё раз.');
     } finally {
       if (completingSession.current === activeSession.id) completingSession.current = null;
     }
     if (draft.read()?.id !== activeSession.id) return;
     draft.restore(null);
+    focusHistory.current = true;
     setView('history');
-    setMessage(applyToTemplate ? 'Тренировка завершена, шаблон обновлён' : 'Тренировка завершена');
+    setMessage(applyToTemplate ? 'Тренировка завершена, план обновлён' : 'Тренировка завершена');
   }
 
   async function _exportBackup() {
@@ -451,7 +459,7 @@ function WorkoutApp({ store }: { store: ScreenData }) {
       <header className="topbar">
         <div>
           <span className="eyebrow">NOCAPGYM</span>
-          <h1>{getTabTitle(view)}</h1>
+          <h1 ref={headingRef} tabIndex={-1}>{getTabTitle(view)}</h1>
         </div>
         <div ref={profileMenuRef}>
           <button
@@ -480,11 +488,9 @@ function WorkoutApp({ store }: { store: ScreenData }) {
         </div>
       </header>
 
-      {message && (
-        <button className="toast" onClick={() => setMessage('')}>
-          {message}
-        </button>
-      )}
+      <div className="toast-region" role="status">
+        {message && <button className="toast" onClick={() => setMessage('')}>{message}</button>}
+      </div>
 
       {view !== 'admin' ? (
         <nav className="tabbar" aria-label="Основная навигация">

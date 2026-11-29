@@ -2,6 +2,12 @@ type TelegramWebApp = {
   initData: string;
   viewportHeight?: number;
   viewportStableHeight?: number;
+  BackButton?: {
+    show: () => void;
+    hide: () => void;
+    onClick: (callback: () => void) => void;
+    offClick: (callback: () => void) => void;
+  };
   onEvent?: (eventType: 'viewportChanged', eventHandler: () => void) => void;
   offEvent?: (eventType: 'viewportChanged', eventHandler: () => void) => void;
   disableVerticalSwipes?: () => void;
@@ -21,6 +27,17 @@ declare global {
 export function initTelegramApp() {
   window.Telegram?.WebApp.ready();
   window.Telegram?.WebApp.expand();
+}
+
+export function showTelegramBackButton(onBack: () => void) {
+  const button = window.Telegram?.WebApp.BackButton;
+  if (!button) return;
+  button.onClick(onBack);
+  button.show();
+  return () => {
+    button.offClick(onBack);
+    button.hide();
+  };
 }
 
 export function setTelegramVerticalSwipesEnabled(enabled: boolean) {

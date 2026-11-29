@@ -14,19 +14,20 @@ function cssRule(selector: string) {
   return matches.map((rule) => rule.groups?.body ?? '').join('\n');
 }
 
-describe('finish-panel layout', () => {
-  it('keeps workout finish controls in normal document flow', () => {
-    const rule = cssRule('.finish-panel');
+describe('gym action layout', () => {
+  it('docks the main action above the tab bar and the visible viewport edge', () => {
+    const rule = cssRule('.gym-action-bar');
 
-    expect(rule).not.toContain('position: sticky');
-    expect(rule).not.toContain('bottom:');
+    expect(rule).toContain('position: fixed');
+    expect(rule).toContain('var(--app-viewport-bottom, 0px)');
+    expect(rule).toContain('var(--tabbar-height)');
   });
 
   it('hides only the bottom tabbar while editing fields', () => {
     const source = readFileSync(resolve(__dirname, 'styles.css'), 'utf8');
 
     expect(source).toContain('.app-shell.bottom-controls-hidden .tabbar');
-    expect(source).not.toContain('.app-shell.bottom-controls-hidden .finish-panel');
+    expect(cssRule('.bottom-controls-hidden .gym-action-bar')).toContain('var(--app-viewport-bottom, 0px)');
   });
 });
 
@@ -156,7 +157,8 @@ describe('mobile navigation layout', () => {
 
     expect(rule).toContain('grid-auto-flow: column');
     expect(rule).toContain('grid-auto-columns: minmax(0, 1fr)');
-    expect(rule).toContain('env(safe-area-inset-bottom, 0px)');
+    expect(rule).toContain('var(--tabbar-bottom)');
+    expect(cssRule(':root')).toContain('env(safe-area-inset-bottom, 0px)');
     expect(rule).not.toContain('repeat(4');
   });
 

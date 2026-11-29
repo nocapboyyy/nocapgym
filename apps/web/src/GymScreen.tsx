@@ -1,5 +1,7 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, ChevronDown, CircleCheck, ListPlus, Play, Plus, Trash2, X } from 'lucide-react';
+import { getUserFacingApiError } from './api';
+import { showTelegramBackButton } from './telegram';
 import { useModalFocus } from './useModalFocus';
 import { ReadStatus, useScreenData } from './screen-data';
 import type { Exercise, PlanSummary, PlanList, SessionExercise, SessionSet, WorkoutSession, WorkoutTemplate } from './types';
@@ -62,18 +64,83 @@ export function SessionPanel(props: {
   exercises: Exercise[];
   templates: PlanSummary[];
   setSession: (session: WorkoutSession | null) => void;
-  onComplete: (applyToTemplate: boolean) => void;
-  onStart: (templateId: string) => void;
+  onComplete: (applyToTemplate: boolean) => Promise<string | undefined> | void;
+  onStart: (templateId: string) => Promise<void> | void;
   onOpenTemplates: () => void;
   initialPlanPickerOpen?: boolean;
 }) {
   const [isPlanPickerOpen, setIsPlanPickerOpen] = useState(props.initialPlanPickerOpen ?? false);
+  const [isFinishOpen, setIsFinishOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [dialogError, setDialogError] = useState<string>();
   const [expandedExercises, setExpandedExercises] = useState(() =>
     getInitialExerciseDisclosureState(props.session?.exercises.length ?? 0)
   );
   const sessionExerciseCount = props.session?.exercises.length ?? 0;
-  const closePlanPicker = () => setIsPlanPickerOpen(false);
-  const planPickerDialogRef = useModalFocus<HTMLElement>(isPlanPickerOpen, closePlanPicker);
+  const isDialogOpen = isPlanPickerOpen || isFinishOpen;
+  const finishBarRef = useRef<HTMLDivElement | null>(null);
+  const closeDialog = useCallback(() => {
+    if (pending) return;
+    setDialogError(undefined);
+    setIsPlanPickerOpen(false);
+    setIsFinishOpen(false);
+  }, [pending]);
+  const dialogRef = useModalFocus<HTMLElement>(isDialogOpen, closeDialog);
+
+  useEffect(() => {
+    if (!isDialogOpen) return;
+    return showTelegramBackButton(closeDialog);
+  }, [isDialogOpen, closeDialog]);
+
+  useEffect(() => {
+    if (!finishBarRef.current || isDialogOpen) return;
+    let frame = 0;
+    function revealField() {
+      const field = document.activeElement;
+      const bar = finishBarRef.current;
+      if (!bar || !(field instanceof HTMLInputElement) || !field.closest('.session-set')) return;
+      const overlap = field.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top;
+      if (overlap > 0) window.scrollBy(0, overlap);
+    }
+    function scheduleReveal() {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(revealField);
+    }
+    document.addEventListener('focusin', scheduleReveal);
+    window.visualViewport?.addEventListener('resize', scheduleReveal);
+    window.addEventListener('resize', scheduleReveal);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('focusin', scheduleReveal);
+      window.visualViewport?.removeEventListener('resize', scheduleReveal);
+      window.removeEventListener('resize', scheduleReveal);
+    };
+  }, [props.session?.id, isDialogOpen]);
+
+  async function startWorkout(templateId: string) {
+    setPending(true);
+    setDialogError(undefined);
+    try {
+      await props.onStart(templateId);
+      setIsPlanPickerOpen(false);
+    } catch (error) {
+      setDialogError(getUserFacingApiError(error, 'Не удалось начать тренировку. Попробуйте ещё раз.'));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function finishWorkout(applyToTemplate: boolean) {
+    setPending(true);
+    setDialogError(undefined);
+    try {
+      const error = await props.onComplete(applyToTemplate);
+      if (error) setDialogError(error);
+      else setIsFinishOpen(false);
+    } finally {
+      setPending(false);
+    }
+  }
 
   useEffect(() => {
     setExpandedExercises(getInitialExerciseDisclosureState(sessionExerciseCount));
@@ -81,30 +148,29 @@ export function SessionPanel(props: {
 
   if (!props.session) {
     return (
-      <section className="stack">
+      <section className="stack gym-flow">
         <section className="panel session-start-panel">
-          <div>
-            <h2>Готовы к тренировке?</h2>
-            <p className="muted">Выберите план и начните занятие прямо из зала.</p>
-          </div>
-          <button disabled={props.templates.length === 0} onClick={() => setIsPlanPickerOpen(true)}>
-            <Play size={18} /> Начать тренировку
-          </button>
-          {props.templates.length === 0 && (
-            <div className="session-start-empty">
-              <span>Планов пока нет.</span>
-              <button className="secondary" onClick={props.onOpenTemplates}>
-                <Plus size={18} /> Создать план
-              </button>
-            </div>
-          )}
+          <h2>Готовы к тренировке?</h2>
+          {props.templates.length === 0 && <p className="muted">Планов пока нет.</p>}
         </section>
+        <div className="gym-action-bar">
+          {props.templates.length > 0 ? (
+            <button onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              setIsPlanPickerOpen(true);
+            }}>
+              <Play size={18} aria-hidden="true" /> Начать тренировку
+            </button>
+          ) : (
+            <button onClick={props.onOpenTemplates}><Plus size={18} aria-hidden="true" /> Создать план</button>
+          )}
+        </div>
 
         {isPlanPickerOpen && (
-          <div className="modal-backdrop" role="presentation">
+          <div className="modal-backdrop gym-sheet-backdrop" role="presentation">
             <section
               className="plan-dialog session-plan-dialog"
-              ref={planPickerDialogRef}
+              ref={dialogRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="session-plan-dialog-title"
@@ -112,36 +178,36 @@ export function SessionPanel(props: {
               <div className="dialog-header">
                 <span className="dialog-spacer" aria-hidden="true" />
                 <h2 id="session-plan-dialog-title">Выберите план</h2>
-                <button className="icon-button" aria-label="Закрыть" onClick={closePlanPicker}>
+                <button className="icon-button" aria-label="Закрыть выбор плана" disabled={pending} onClick={closeDialog}>
                   <X size={18} />
                 </button>
               </div>
               <div className="dialog-body session-plan-list">
                 {props.templates.map((template) => (
-                  <article className="card session-plan-card" key={template.id}>
-                    <div className="card-header">
-                      <div>
-                        <h3>{template.name}</h3>
+                  <button className="session-plan-card secondary" key={template.id} disabled={pending}
+                    aria-label={`Начать тренировку по плану «${template.name}»`}
+                    onClick={() => void startWorkout(template.id)}>
+                    <span className="session-plan-heading">
+                      <span>
+                        <strong>{template.name}</strong>
                         <span className="muted">{getExerciseCountLabel(template.exercises.length)}</span>
-                      </div>
-                      <button
-                        onClick={() => {
-                          closePlanPicker();
-                          props.onStart(template.id);
-                        }}
-                      >
-                        <Play size={18} /> Старт
-                      </button>
-                    </div>
-                    <div className="compact-list">
+                      </span>
+                      <Play size={18} aria-hidden="true" />
+                    </span>
+                    <span className="compact-list">
                       {template.exercises.map((item) => (
                         <span key={item.id}>
                           {item.name}
                         </span>
                       ))}
-                    </div>
-                  </article>
+                    </span>
+                  </button>
                 ))}
+              </div>
+              <div className="gym-sheet-footer">
+                {pending && <p className="muted" role="status">Запускаем тренировку…</p>}
+                {dialogError && <p className="form-error" role="alert">{dialogError}</p>}
+                <button className="secondary" disabled={pending} onClick={closeDialog}>Отмена</button>
               </div>
             </section>
           </div>
@@ -165,9 +231,9 @@ export function SessionPanel(props: {
   }
 
   return (
-    <section className="stack">
+    <section className="stack gym-flow">
       <div className="panel-title">
-        <h2>Текущая тренировка</h2>
+        <h2>{props.session.templateNameSnapshot || 'Текущая тренировка'}</h2>
       </div>
 
       {props.session.exercises.map((exercise, exerciseIndex) => {
@@ -194,7 +260,7 @@ export function SessionPanel(props: {
             {isExpanded && (
               <div className="session-exercise-content">
                 <div className="row">
-                  <select value={exercise.exerciseId} onChange={(event) => updateExercise(exerciseIndex, { exerciseId: event.target.value })}>
+                  <select aria-label="Упражнение" value={exercise.exerciseId} onChange={(event) => updateExercise(exerciseIndex, { exerciseId: event.target.value })}>
                     {!props.exercises.some(item => item.id === exercise.exerciseId) && (
                       <option value={exercise.exerciseId}>{getSessionExerciseTitle(exercise, props.exercises)}</option>
                     )}
@@ -223,13 +289,14 @@ export function SessionPanel(props: {
 
                 {exercise.sets.map((set, setIndex) => (
                   <div className="set-row session-set" key={setIndex}>
-                    <select value={set.type} onChange={(event) => updateSet(exerciseIndex, setIndex, { type: event.target.value as SessionSet['type'] })}>
+                    <select aria-label={`Тип подхода ${setIndex + 1}`} value={set.type} onChange={(event) => updateSet(exerciseIndex, setIndex, { type: event.target.value as SessionSet['type'] })}>
                       <option value="warmup">Разм.</option>
                       <option value="working">Раб.</option>
                     </select>
                     <label className="unit-field">
                       <input
                         type="number"
+                        aria-label={`Вес, подход ${setIndex + 1}`}
                         inputMode="decimal"
                         step="0.5"
                         min="0"
@@ -244,6 +311,7 @@ export function SessionPanel(props: {
                     <label className="unit-field">
                       <input
                         type="number"
+                        aria-label={`Повторы, подход ${setIndex + 1}`}
                         inputMode="numeric"
                         step="1"
                         min="1"
@@ -257,7 +325,8 @@ export function SessionPanel(props: {
                     </label>
                     <button
                       className={set.completed ? 'icon-button done' : 'icon-button'}
-                      aria-label="Отметить подход"
+                      aria-label={`Подход ${setIndex + 1} выполнен`}
+                      aria-pressed={set.completed}
                       onClick={() => updateSet(exerciseIndex, setIndex, { completed: !set.completed })}
                     >
                       <Check size={18} />
@@ -323,14 +392,34 @@ export function SessionPanel(props: {
         <ListPlus size={18} /> Добавить упражнение
       </button>
 
-      <div className="finish-panel">
-        <button onClick={() => props.onComplete(false)}>
-          <Check size={18} /> Завершить
-        </button>
-        <button className="secondary" onClick={() => props.onComplete(true)}>
-          Завершить и обновить план
+      <div className="gym-action-bar" ref={finishBarRef}>
+        <button onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          setIsFinishOpen(true);
+        }}>
+          <Check size={18} aria-hidden="true" /> Завершить тренировку
         </button>
       </div>
+      {isFinishOpen && (
+        <div className="modal-backdrop gym-sheet-backdrop" role="presentation">
+          <section className="plan-dialog gym-finish-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="gym-finish-title">
+            <div className="dialog-header">
+              <span className="dialog-spacer" aria-hidden="true" />
+              <h2 id="gym-finish-title">Завершение тренировки</h2>
+              <button className="icon-button" aria-label="Закрыть завершение" disabled={pending} onClick={closeDialog}><X size={18} /></button>
+            </div>
+            <div className="dialog-body gym-finish-actions">
+              {pending && <p className="muted" role="status">Сохраняем тренировку…</p>}
+              {dialogError && <p className="form-error" role="alert">{dialogError}</p>}
+              <button disabled={pending} onClick={() => void finishWorkout(false)}>Завершить</button>
+              {props.session.templateId && (
+                <button className="secondary" disabled={pending} onClick={() => void finishWorkout(true)}>Завершить и обновить план</button>
+              )}
+              <button className="secondary" disabled={pending} onClick={closeDialog}>Продолжить тренировку</button>
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   );
 }
@@ -338,8 +427,8 @@ export function SessionPanel(props: {
 
 export function GymScreen(props: {
   draft: SessionDraft;
-  onStart: (id: string) => void;
-  onComplete: (apply: boolean) => void;
+  onStart: (id: string) => Promise<void>;
+  onComplete: (apply: boolean) => Promise<string | undefined>;
   onOpenTemplates: () => void;
 }) {
   const session = useSyncExternalStore(props.draft.subscribe, props.draft.read, props.draft.read);

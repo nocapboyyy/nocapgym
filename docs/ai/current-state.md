@@ -47,7 +47,7 @@ Last updated: 2026-10-12
 - Modal attempts to account for Telegram viewport height and keyboard resizing.
 - Plan and workout-picker modals trap keyboard focus, support Escape, and
   restore focus to their opening controls.
-- When an editable field is focused or keyboard viewport shrink is detected, the bottom tabbar is hidden. Active workout finish controls are a normal block below the exercise list, not a sticky overlay.
+- When an editable field is focused or keyboard viewport shrink is detected, the bottom tabbar is hidden. The Gym start and finish actions stay at the bottom of the visible viewport. Gym sheets support Telegram Back and explicit dismissal in the web UI.
 
 ## Known Risks / Watch Areas
 

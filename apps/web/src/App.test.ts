@@ -22,6 +22,20 @@ describe('getKeyboardViewportState', () => {
 
     expect(state.isKeyboardOpen).toBe(false);
   });
+
+  it('anchors the action to the stable Telegram viewport during sheet movement', () => {
+    const state = getKeyboardViewportState({ windowInnerHeight: 812, telegramViewportHeight: 550, telegramStableHeight: 780 });
+    expect(state.viewportBottomOffset).toBe(32);
+    expect(state.isKeyboardOpen).toBe(false);
+  });
+
+  it('keeps bottom actions above the keyboard when iOS pans the page for the focused field', () => {
+    const state = getKeyboardViewportState({ windowInnerHeight: 812, visualViewportHeight: 450,
+      visualViewportOffsetTop: 60, telegramStableHeight: 780 });
+    expect(state.viewportBottomOffset).toBe(302);
+    expect(state.viewportHeight).toBe(450);
+    expect(state.isKeyboardOpen).toBe(true);
+  });
 });
 
 describe('getBottomControlsHidden', () => {
