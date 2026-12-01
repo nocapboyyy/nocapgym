@@ -69,12 +69,11 @@ describe('active workout API orchestration', () => {
     const post = vi.fn().mockResolvedValue(completed);
 
     await expect(
-      completeWorkoutRequest({ session: activeSession, applyToTemplate: true, post })
+      completeWorkoutRequest({ session: activeSession, post })
     ).resolves.toEqual(completed);
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith('/api/sessions/session-1/complete', {
-      exercises: [],
-      applyToTemplate: true
+      exercises: []
     });
   });
 });

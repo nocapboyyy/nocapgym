@@ -36,6 +36,7 @@ describe('SessionPanel empty state', () => {
         templates,
         setSession: () => undefined,
         onComplete: () => undefined,
+        onCancel: async () => undefined,
         onStart: () => undefined,
         onOpenTemplates: () => undefined,
         initialPlanPickerOpen: true
@@ -61,6 +62,7 @@ describe('SessionPanel empty state', () => {
         templates: [],
         setSession: () => undefined,
         onComplete: () => undefined,
+        onCancel: async () => undefined,
         onStart: () => undefined,
         onOpenTemplates: () => undefined
       })
@@ -78,7 +80,7 @@ it('renders a completed set in an expanded exercise and exposes one primary fini
       actualReps: 8, actualWeightKg: 50, plannedReps: 8, plannedWeightKg: 50 }] }]
   };
   const html = renderToStaticMarkup(createElement(SessionPanel, {
-    session, exercises: [], templates: [], setSession() {}, onStart() {}, onComplete() {}, onOpenTemplates() {}
+    session, exercises: [], templates: [], setSession() {}, onStart() {}, onComplete() {}, onCancel: async () => undefined, onOpenTemplates() {}
   }));
   expect(html).toContain('aria-expanded="true"');
   expect(html).toContain('Все подходы выполнены');

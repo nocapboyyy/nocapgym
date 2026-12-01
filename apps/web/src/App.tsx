@@ -349,21 +349,22 @@ function WorkoutApp({ store }: { store: ScreenData }) {
     window.scrollTo(0, 0);
   }
 
-  async function completeSession(applyToTemplate: boolean) {
+  async function completeSession() {
     const activeSession = draft.read();
     if (!activeSession || completingSession.current === activeSession.id) return;
     const validationError = getSessionCompletionValidationError(activeSession);
     if (validationError) return validationError;
     completingSession.current = activeSession.id;
+    let planUpdated = false;
     try {
       const completed = await completeWorkoutRequest({
         session: activeSession,
-        applyToTemplate,
         post: (path, body) => api.post<WorkoutSession>(path, body)
       });
       recordCompletion(store, completed);
+      planUpdated = Boolean(completed.updatedTemplate);
       if (completed.updatedTemplate) recordTemplate(store, completed.updatedTemplate.id, completed.updatedTemplate);
-      else if (applyToTemplate) store.invalidate('/api/templates');
+      else if (activeSession.templateId) store.invalidate('/api/templates');
     } catch (error) {
       return getUserFacingApiError(error, 'Не удалось завершить тренировку. Попробуйте ещё раз.');
     } finally {
@@ -373,7 +374,21 @@ function WorkoutApp({ store }: { store: ScreenData }) {
     draft.restore(null);
     focusHistory.current = true;
     setView('history');
-    setMessage(applyToTemplate ? 'Тренировка завершена, план обновлён' : 'Тренировка завершена');
+    setMessage(planUpdated ? 'Тренировка завершена, план обновлён' : 'Тренировка завершена');
+  }
+
+  async function cancelSession() {
+    const session = draft.read();
+    if (!session) return;
+    try {
+      await api.delete(`/api/sessions/${session.id}/active`);
+    } catch (error) {
+      return getUserFacingApiError(error, 'Не удалось отменить тренировку. Попробуйте ещё раз.');
+    }
+    if (draft.read()?.id !== session.id) return;
+    draft.restore(null);
+    window.scrollTo(0, 0);
+    setMessage('Тренировка отменена');
   }
 
   async function _exportBackup() {
@@ -513,7 +528,7 @@ function WorkoutApp({ store }: { store: ScreenData }) {
       <PlansScreen visible={view === 'templates'} store={store} setMessage={setMessage}
         changedExercise={changedExercise} onStart={startSession} />
       {view === 'session' && <GymScreen draft={draft} onStart={startSession}
-        onComplete={completeSession} onOpenTemplates={() => setView('templates')} />}
+        onComplete={completeSession} onCancel={cancelSession} onOpenTemplates={() => setView('templates')} />}
 
       {view === 'history' && (
         <HistoryPanel

@@ -71,7 +71,4 @@ export const sessionPatchSchema = z.object({
   exercises: z.array(sessionExerciseSchema)
 });
 
-export const sessionCompleteSchema = z.object({
-  exercises: z.array(sessionExerciseSchema),
-  applyToTemplate: z.boolean().default(false)
-});
+export const sessionCompleteSchema = sessionPatchSchema;

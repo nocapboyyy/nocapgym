@@ -436,7 +436,7 @@ function TemplatePanel(props: {
       {isDialogOpen && (
         <div className="modal-backdrop" role="presentation">
           <section
-            className="plan-dialog"
+            className="plan-dialog plan-editor-dialog"
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
@@ -444,31 +444,35 @@ function TemplatePanel(props: {
           >
             <div className="dialog-header">
               {dialogStep === 'form' ? (
-                <span className="dialog-spacer" aria-hidden="true" />
+                <button className="secondary plan-editor-cancel" onClick={closeDialog}>Отмена</button>
               ) : (
-                <button className="icon-button" aria-label="Назад" onClick={goBackFromDialogStep}>
+                <button className="icon-button" aria-label="К предыдущему шагу" onClick={goBackFromDialogStep}>
                   <ArrowLeft size={18} />
                 </button>
               )}
               <h2 id="plan-dialog-title">{dialogTitle}</h2>
-              <button className="icon-button" aria-label="Закрыть" onClick={closeDialog}>
+              {dialogStep !== 'form' && <button className="icon-button" aria-label="Закрыть редактор" onClick={closeDialog}>
                 <X size={18} />
-              </button>
+              </button>}
             </div>
 
             {dialogStep === 'form' && (
               <div className="dialog-body plan-form-body">
                 <div className="plan-form-fields">
-                  <input
-                    placeholder="Название тренировки"
-                    value={props.draft.name ?? ''}
-                    onChange={(event) => props.setDraft({ ...props.draft, name: event.target.value })}
-                  />
-                  <textarea
-                    placeholder="Заметки"
-                    value={props.draft.notes ?? ''}
-                    onChange={(event) => props.setDraft({ ...props.draft, notes: event.target.value })}
-                  />
+                  <label>
+                    Название тренировки
+                    <input
+                      value={props.draft.name ?? ''}
+                      onChange={(event) => props.setDraft({ ...props.draft, name: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Заметки
+                    <textarea
+                      value={props.draft.notes ?? ''}
+                      onChange={(event) => props.setDraft({ ...props.draft, notes: event.target.value })}
+                    />
+                  </label>
                 </div>
 
                 <div className={draggingExerciseIndex === null ? 'plan-exercise-summary' : 'plan-exercise-summary is-dragging'} ref={summaryRef}>
@@ -637,7 +641,6 @@ export function PlansScreen({ visible, store, setMessage, onStart, changedExerci
     setTemplateDraft(detail.data);
     setEditingTemplateId(detail.data.id);
     setRequestedId(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [detail.data, requestedId]);
   useEffect(() => {
     if (changedExercise) setTemplateDraft(current => ({

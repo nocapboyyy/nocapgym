@@ -75,7 +75,7 @@ export function useModalFocus<T extends HTMLElement>(
     if (!isOpen) return;
     const frame = window.requestAnimationFrame(() => {
       const firstFocusable = containerRef.current?.querySelector<HTMLElement>(focusableSelector);
-      firstFocusable?.focus();
+      firstFocusable?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [focusKey, isOpen]);

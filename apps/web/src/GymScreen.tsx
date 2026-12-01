@@ -41,12 +41,10 @@ export function getSessionExerciseTitle(
 
 export async function completeWorkoutRequest(input: {
   session: WorkoutSession;
-  applyToTemplate: boolean;
   post: (path: string, body: unknown) => Promise<WorkoutSession & { updatedTemplate?: WorkoutTemplate }>;
 }) {
   return input.post(`/api/sessions/${input.session.id}/complete`, {
-    exercises: input.session.exercises,
-    applyToTemplate: input.applyToTemplate
+    exercises: input.session.exercises
   });
 }
 
@@ -64,13 +62,15 @@ export function SessionPanel(props: {
   exercises: Exercise[];
   templates: PlanSummary[];
   setSession: (session: WorkoutSession | null) => void;
-  onComplete: (applyToTemplate: boolean) => Promise<string | undefined> | void;
+  onComplete: () => Promise<string | undefined> | void;
+  onCancel: () => Promise<string | undefined>;
   onStart: (templateId: string) => Promise<void> | void;
   onOpenTemplates: () => void;
   initialPlanPickerOpen?: boolean;
 }) {
   const [isPlanPickerOpen, setIsPlanPickerOpen] = useState(props.initialPlanPickerOpen ?? false);
-  const [isFinishOpen, setIsFinishOpen] = useState(false);
+  const [finishStep, setFinishStep] = useState<'finish' | 'cancel' | null>(null);
+  const isFinishOpen = finishStep !== null;
   const [pending, setPending] = useState(false);
   const [dialogError, setDialogError] = useState<string>();
   const [expandedExercises, setExpandedExercises] = useState(() =>
@@ -83,9 +83,9 @@ export function SessionPanel(props: {
     if (pending) return;
     setDialogError(undefined);
     setIsPlanPickerOpen(false);
-    setIsFinishOpen(false);
-  }, [pending]);
-  const dialogRef = useModalFocus<HTMLElement>(isDialogOpen, closeDialog);
+    setFinishStep(finishStep === 'cancel' ? 'finish' : null);
+  }, [finishStep, pending]);
+  const dialogRef = useModalFocus<HTMLElement>(isDialogOpen, closeDialog, finishStep ?? 'picker');
 
   useEffect(() => {
     if (!isDialogOpen) return;
@@ -130,13 +130,13 @@ export function SessionPanel(props: {
     }
   }
 
-  async function finishWorkout(applyToTemplate: boolean) {
+  async function submitWorkout(action: 'finish' | 'cancel') {
     setPending(true);
     setDialogError(undefined);
     try {
-      const error = await props.onComplete(applyToTemplate);
+      const error = await (action === 'finish' ? props.onComplete() : props.onCancel());
       if (error) setDialogError(error);
-      else setIsFinishOpen(false);
+      else setFinishStep(null);
     } finally {
       setPending(false);
     }
@@ -395,7 +395,7 @@ export function SessionPanel(props: {
       <div className="gym-action-bar" ref={finishBarRef}>
         <button onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
-          setIsFinishOpen(true);
+          setFinishStep('finish');
         }}>
           <Check size={18} aria-hidden="true" /> Завершить тренировку
         </button>
@@ -405,17 +405,29 @@ export function SessionPanel(props: {
           <section className="plan-dialog gym-finish-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="gym-finish-title">
             <div className="dialog-header">
               <span className="dialog-spacer" aria-hidden="true" />
-              <h2 id="gym-finish-title">Завершение тренировки</h2>
-              <button className="icon-button" aria-label="Закрыть завершение" disabled={pending} onClick={closeDialog}><X size={18} /></button>
+              <h2 id="gym-finish-title">{finishStep === 'cancel' ? 'Отменить тренировку?' : 'Завершение тренировки'}</h2>
+              <button className="icon-button" aria-label={finishStep === 'cancel' ? 'Назад к завершению' : 'Закрыть завершение'} disabled={pending} onClick={closeDialog}><X size={18} /></button>
             </div>
             <div className="dialog-body gym-finish-actions">
-              {pending && <p className="muted" role="status">Сохраняем тренировку…</p>}
+              {pending && <p className="muted" role="status">{finishStep === 'cancel' ? 'Отменяем тренировку…' : 'Сохраняем тренировку…'}</p>}
               {dialogError && <p className="form-error" role="alert">{dialogError}</p>}
-              <button disabled={pending} onClick={() => void finishWorkout(false)}>Завершить</button>
-              {props.session.templateId && (
-                <button className="secondary" disabled={pending} onClick={() => void finishWorkout(true)}>Завершить и обновить план</button>
-              )}
-              <button className="secondary" disabled={pending} onClick={closeDialog}>Продолжить тренировку</button>
+              {finishStep === 'cancel' ? <>
+                <p>Введённые подходы будут потеряны.</p>
+                <button className="danger" disabled={pending} onClick={() => void submitWorkout('cancel')}>Отменить тренировку</button>
+              </> : <>
+                <p className="muted">{props.session.templateId
+                  ? 'Исходный план обновится по этой тренировке.'
+                  : 'Тренировка сохранится в историю. Исходного плана нет.'}</p>
+                <button disabled={pending} onClick={() => void submitWorkout('finish')}>Завершить тренировку</button>
+                <button className="danger gym-cancel-action" disabled={pending} onClick={() => {
+                  setDialogError(undefined);
+                  setFinishStep('cancel');
+                }}>Отменить тренировку</button>
+              </>}
+              <button className="secondary" disabled={pending} onClick={() => {
+                setDialogError(undefined);
+                setFinishStep(null);
+              }}>Продолжить тренировку</button>
             </div>
           </section>
         </div>
@@ -428,7 +440,8 @@ export function SessionPanel(props: {
 export function GymScreen(props: {
   draft: SessionDraft;
   onStart: (id: string) => Promise<void>;
-  onComplete: (apply: boolean) => Promise<string | undefined>;
+  onComplete: () => Promise<string | undefined>;
+  onCancel: () => Promise<string | undefined>;
   onOpenTemplates: () => void;
 }) {
   const session = useSyncExternalStore(props.draft.subscribe, props.draft.read, props.draft.read);
@@ -439,6 +452,6 @@ export function GymScreen(props: {
     <ReadStatus resource={catalog} label="каталог упражнений" />
     {(session || plans.data) && <SessionPanel key={session?.id ?? 'picker'} session={session}
       setSession={props.draft.write} exercises={catalog.data ?? []} templates={plans.data?.items ?? []}
-      onStart={props.onStart} onComplete={props.onComplete} onOpenTemplates={props.onOpenTemplates} />}
+      onStart={props.onStart} onComplete={props.onComplete} onCancel={props.onCancel} onOpenTemplates={props.onOpenTemplates} />}
   </>;
 }

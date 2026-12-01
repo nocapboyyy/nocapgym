@@ -1086,8 +1086,8 @@ h3 {
 }
 
 .exercise-drag-handle {
-  width: 34px;
-  min-width: 34px;
+  width: 44px;
+  min-width: 44px;
   height: 44px;
   padding: 0;
   color: var(--muted);
@@ -1295,4 +1295,27 @@ h3 {
   .session-set > select {
     grid-column: 1 / -1;
   }
+}
+
+
+.plan-editor-dialog .dialog-header {
+  grid-template-columns: auto minmax(0, 1fr) 44px;
+}
+
+.plan-editor-cancel {
+  padding-inline: 8px;
+}
+
+.plan-form-fields label {
+  display: grid;
+  gap: 4px;
+}
+
+.card .actions button:active:not(:disabled),
+.plan-editor-dialog button:active:not(:disabled) {
+  filter: brightness(0.82);
+}
+
+.gym-cancel-action {
+  margin-top: 8px;
 }

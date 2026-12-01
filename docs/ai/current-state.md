@@ -17,7 +17,7 @@ Last updated: 2026-10-12
 - Exercise drag reorder temporarily disables Telegram vertical swipes to prevent Mini App collapse.
 - The plan exercise summary keeps fixed-height cards and auto-scrolls while dragging through long lists.
 - Active workout screen with editable exercises and sets. The single active workout is restored after a WebView reload; starting the same plan returns it, while starting another plan replaces only that unfinished workout. When no workout is active, the Gym tab can open a plan picker and start a workout directly. Exercise cards are independently collapsible, the first card opens initially, and a palette-aligned indicator marks exercises whose sets are all complete.
-- Workout completion with optional template update runs as one backend transaction and is idempotent.
+- Workout completion updates the linked template in the same backend transaction and is idempotent. Active workout cancellation discards the session without adding to history or updating the template.
 - Empty actual workout fields remain `null`; incomplete sets may omit actual
   repetitions, while completed sets and template targets require positive
   integer repetitions with Russian validation feedback.
