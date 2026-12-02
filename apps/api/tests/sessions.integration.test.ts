@@ -13,6 +13,52 @@ describe('session lifecycle integration', () => {
     if (harness) await harness.close();
   });
 
+  it('cancels only the current user’s active workout and accepts a retry', async () => {
+    const template = await createTemplate(harness, '1001');
+    const session = await startSession(harness, '1001', template.id);
+    const cancel = (userId: string) => harness.app.inject({
+      method: 'DELETE', url: `/api/sessions/${session.id}/active`, headers: harness.authHeaders(userId)
+    });
+
+    await cancel('1002');
+    expect(await harness.prisma.workoutSession.findUnique({ where: { id: session.id } })).toMatchObject({ status: 'active' });
+    expect((await cancel('1001')).statusCode).toBe(204);
+    expect((await cancel('1001')).statusCode).toBe(204);
+    expect(await harness.prisma.workoutSession.findUnique({ where: { id: session.id } })).toBeNull();
+    expect(await harness.prisma.workoutTemplate.findUnique({ where: { id: template.id } })).not.toBeNull();
+  });
+
+  it('handles concurrent cancellation and completion after the source plan is deleted', async () => {
+    const template = await createTemplate(harness, '1001');
+    const session = await startSession(harness, '1001', template.id);
+    await harness.prisma.workoutTemplate.delete({ where: { id: template.id } });
+    const headers = harness.authHeaders('1001');
+    const url = `/api/sessions/${session.id}`;
+    const complete = () => harness.app.inject({
+      method: 'POST', url: `${url}/complete`, headers, payload: { exercises: session.exercises }
+    });
+    const cancel = () => harness.app.inject({ method: 'DELETE', url: `${url}/active`, headers });
+    const [completion, cancellation] = await Promise.all([complete(), cancel()]);
+
+    expect([[200, 409], [404, 204]]).toContainEqual([completion.statusCode, cancellation.statusCode]);
+    const stored = await harness.prisma.workoutSession.findUnique({ where: { id: session.id } });
+    if (completion.statusCode === 200) {
+      expect(stored).toMatchObject({ status: 'completed', templateId: null });
+    } else {
+      expect(stored).toBeNull();
+    }
+
+    const secondTemplate = await createTemplate(harness, '1001');
+    const secondSession = await startSession(harness, '1001', secondTemplate.id);
+    await harness.prisma.workoutTemplate.delete({ where: { id: secondTemplate.id } });
+    const response = await harness.app.inject({
+      method: 'POST', url: `/api/sessions/${secondSession.id}/complete`, headers,
+      payload: { exercises: secondSession.exercises }
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: 'completed', templateId: null });
+  });
+
   it('restores one active session and isolates it between users during concurrent starts', async () => {
     const template = await createTemplate(harness, '1001');
 
@@ -124,7 +170,7 @@ describe('session lifecycle integration', () => {
       method: 'POST',
       url: `/api/sessions/${started.id}/complete`,
       headers: harness.authHeaders('1001'),
-      payload: { exercises, applyToTemplate: true }
+      payload: { exercises }
     });
 
     expect(firstCompletion.statusCode).toBe(200);

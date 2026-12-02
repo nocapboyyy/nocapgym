@@ -22,8 +22,8 @@ it('retains edited values across gym subscriptions and a same-ID restore until c
   const returnToGym = draft.subscribe(listener);
   expect(draft.read()).toBe(edited);
   const post = vi.fn().mockResolvedValue({ ...edited, status: 'completed' });
-  await completeWorkoutRequest({ session: draft.read()!, post, applyToTemplate: false });
-  expect(post).toHaveBeenCalledWith('/api/sessions/first/complete', { applyToTemplate: false, exercises: edited.exercises });
+  await completeWorkoutRequest({ session: draft.read()!, post });
+  expect(post).toHaveBeenCalledWith('/api/sessions/first/complete', { exercises: edited.exercises });
   draft.restore(null);
   expect(draft.read()).toBeNull();
   expect(listener).toHaveBeenCalledTimes(2);

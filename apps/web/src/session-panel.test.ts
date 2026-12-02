@@ -36,6 +36,7 @@ describe('SessionPanel empty state', () => {
         templates,
         setSession: () => undefined,
         onComplete: () => undefined,
+        onCancel: async () => undefined,
         onStart: () => undefined,
         onOpenTemplates: () => undefined,
         initialPlanPickerOpen: true
@@ -61,6 +62,7 @@ describe('SessionPanel empty state', () => {
         templates: [],
         setSession: () => undefined,
         onComplete: () => undefined,
+        onCancel: async () => undefined,
         onStart: () => undefined,
         onOpenTemplates: () => undefined
       })
@@ -71,17 +73,18 @@ describe('SessionPanel empty state', () => {
   });
 });
 
-it('renders a completed set in an expanded exercise and offers both finish actions', () => {
+it('renders a completed set in an expanded exercise and exposes one primary finish action', () => {
   const session: WorkoutSession = {
     id: 'active', templateId: null, templateNameSnapshot: null, startedAt: '', completedAt: null, status: 'active',
     exercises: [{ order: 0, exerciseId: 'press', sets: [{ type: 'working', order: 0, completed: true,
       actualReps: 8, actualWeightKg: 50, plannedReps: 8, plannedWeightKg: 50 }] }]
   };
   const html = renderToStaticMarkup(createElement(SessionPanel, {
-    session, exercises: [], templates: [], setSession() {}, onStart() {}, onComplete() {}, onOpenTemplates() {}
+    session, exercises: [], templates: [], setSession() {}, onStart() {}, onComplete() {}, onCancel: async () => undefined, onOpenTemplates() {}
   }));
   expect(html).toContain('aria-expanded="true"');
   expect(html).toContain('Все подходы выполнены');
-  expect(html).toContain('Завершить и обновить план');
-  expect(html).not.toContain('Сохранить тренировку');
+  expect(html).toContain('aria-pressed="true"');
+  expect(html).toContain('Завершить тренировку');
+  expect(html).not.toContain('Завершить и обновить план');
 });

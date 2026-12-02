@@ -1,4 +1,10 @@
 :root {
+  --safe-top: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
+  --safe-right: max(env(safe-area-inset-right, 0px), calc(var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px)));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)));
+  --safe-left: max(env(safe-area-inset-left, 0px), calc(var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px)));
+  --tabbar-height: 70px;
+  --tabbar-bottom: max(22px, calc(var(--safe-bottom) + 16px));
   --powder-blush: #ffb5a7;
   --almond-silk: #fcd5ce;
   --seashell: #f8edeb;
@@ -153,11 +159,12 @@ h3 {
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 18px 14px calc(136px + env(safe-area-inset-bottom, 0px));
+  padding: calc(18px + var(--safe-top)) max(14px, var(--safe-right))
+    calc(136px + var(--safe-bottom)) max(14px, var(--safe-left));
 }
 
 .app-shell.bottom-controls-hidden {
-  padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(18px, var(--safe-bottom));
 }
 
 .app-shell.bottom-controls-hidden .tabbar {
@@ -221,10 +228,13 @@ h3 {
   font-size: 13px;
 }
 
-.toast {
+.toast-region {
   position: sticky;
-  top: 8px;
+  top: calc(8px + var(--safe-top));
   z-index: 3;
+}
+
+.toast {
   width: 100%;
   margin-bottom: 12px;
   color: #151011;
@@ -234,10 +244,11 @@ h3 {
 
 .tabbar {
   position: fixed;
-  left: 50%;
-  bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+  inset-inline: max(16px, var(--safe-left)) max(16px, var(--safe-right));
+  bottom: calc(var(--app-viewport-bottom, 0px) + var(--tabbar-bottom));
   z-index: 10;
-  width: min(732px, calc(100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  max-width: 732px;
+  margin-inline: auto;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -246,7 +257,6 @@ h3 {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #171516;
-  transform: translateX(-50%);
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.42);
 }
 
@@ -589,8 +599,7 @@ h3 {
 .panel-title,
 .card-header,
 .row,
-.actions,
-.finish-panel {
+.actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -710,29 +719,30 @@ h3 {
   margin-top: 6px;
 }
 
-.session-start-panel > button {
-  width: 100%;
-}
-
-.session-start-empty {
-  display: grid;
-  gap: 10px;
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.session-plan-dialog {
-  height: min(520px, 100%);
-}
-
-.session-plan-list {
-  align-content: start;
-}
-
 .session-plan-card {
+  display: grid;
+  justify-content: stretch;
   gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  text-align: start;
+}
+
+.session-plan-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.session-plan-heading strong {
+  display: block;
+  font-size: 1.0625rem;
+}
+
+.session-plan-heading svg {
+  flex-shrink: 0;
 }
 
 .card.session-exercise-card {
@@ -825,6 +835,15 @@ h3 {
   touch-action: none;
 }
 
+.modal-backdrop.gym-sheet-backdrop {
+  top: var(--app-viewport-top, 0px);
+  align-items: flex-end;
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right))
+    max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+  transition: none;
+  touch-action: pan-y;
+}
+
 .plan-dialog {
   width: min(720px, 100%);
   height: min(640px, 100%);
@@ -858,6 +877,27 @@ h3 {
   white-space: nowrap;
 }
 
+.gym-sheet-backdrop .plan-dialog {
+  width: min(520px, 100%);
+  height: auto;
+  border-radius: 22px;
+  transition: none;
+}
+
+.gym-sheet-backdrop .dialog-header h2 {
+  font-size: 1.0625rem;
+  white-space: normal;
+}
+
+.gym-sheet-backdrop .session-plan-dialog {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.gym-sheet-footer {
+  display: grid;
+  gap: 8px;
+}
+
 .dialog-spacer {
   width: 44px;
   height: 44px;
@@ -879,7 +919,8 @@ h3 {
   overflow: hidden;
 }
 
-.dialog-body.session-plan-list {
+.dialog-body.session-plan-list,
+.dialog-body.gym-finish-actions {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1045,8 +1086,8 @@ h3 {
 }
 
 .exercise-drag-handle {
-  width: 34px;
-  min-width: 34px;
+  width: 44px;
+  min-width: 44px;
   height: 44px;
   padding: 0;
   color: var(--muted);
@@ -1136,17 +1177,42 @@ h3 {
   width: 100%;
 }
 
-.finish-panel {
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #171516;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.32);
+.gym-flow {
+  padding-bottom: calc(38px + var(--app-viewport-bottom, 0px));
 }
 
-.finish-panel button {
-  flex: 1;
+.gym-action-bar {
+  position: fixed;
+  inset-inline: max(16px, var(--safe-left)) max(16px, var(--safe-right));
+  bottom: calc(var(--app-viewport-bottom, 0px) + var(--tabbar-bottom) + var(--tabbar-height) + 8px);
+  z-index: 9;
+  max-width: 732px;
+  margin-inline: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #211d20;
+}
+
+.bottom-controls-hidden .gym-action-bar {
+  bottom: calc(var(--app-viewport-bottom, 0px) + max(8px, var(--safe-bottom)));
+}
+
+.bottom-controls-hidden .gym-flow {
+  padding-bottom: calc(68px + var(--app-viewport-bottom, 0px));
+}
+
+.gym-action-bar button {
+  width: 100%;
+  min-height: 48px;
+}
+
+.gym-flow button:active:not(:disabled) {
+  filter: brightness(0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-exercise-chevron { transition: none; }
 }
 
 .empty {
@@ -1163,19 +1229,18 @@ h3 {
 
 @media (max-width: 430px) {
   .app-shell {
-    padding: 16px 12px calc(136px + env(safe-area-inset-bottom, 0px));
+    padding-block-start: calc(16px + var(--safe-top));
+    padding-inline: max(12px, var(--safe-left)) max(12px, var(--safe-right));
   }
 
   .panel-title,
-  .card-header,
-  .finish-panel {
+  .card-header {
     align-items: stretch;
     flex-direction: column;
   }
 
   .actions button,
-  .actions .file-button,
-  .finish-panel button {
+  .actions .file-button {
     width: 100%;
   }
 
@@ -1200,8 +1265,7 @@ h3 {
 
 @media (max-width: 360px) {
   .app-shell {
-    padding-right: 10px;
-    padding-left: 10px;
+    padding-inline: max(10px, var(--safe-left)) max(10px, var(--safe-right));
   }
 
   .panel,
@@ -1221,4 +1285,37 @@ h3 {
   .set-row > select {
     grid-column: 1 / -1;
   }
+}
+
+@media (max-width: 390px) {
+  .session-set {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  }
+
+  .session-set > select {
+    grid-column: 1 / -1;
+  }
+}
+
+
+.plan-editor-dialog .dialog-header {
+  grid-template-columns: auto minmax(0, 1fr) 44px;
+}
+
+.plan-editor-cancel {
+  padding-inline: 8px;
+}
+
+.plan-form-fields label {
+  display: grid;
+  gap: 4px;
+}
+
+.card .actions button:active:not(:disabled),
+.plan-editor-dialog button:active:not(:disabled) {
+  filter: brightness(0.82);
+}
+
+.gym-cancel-action {
+  margin-top: 8px;
 }

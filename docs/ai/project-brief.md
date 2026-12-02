@@ -29,7 +29,7 @@ There are no social features in v1: no trainers, shared plans, chats, public pro
 - Auto-provision user account on first valid Telegram launch.
 - Workout templates from global exercises.
 - Run/edit/complete workout sessions.
-- Option to apply workout changes back to source template.
+- Completing a workout updates its source template when available. Active workouts can also be cancelled.
 - History and per-exercise progress.
 - User JSON export/import for personal data only.
 - Admin panel for creating/editing/hiding exercises.

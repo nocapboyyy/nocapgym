@@ -66,10 +66,10 @@ same plan again returns that session, while starting a different plan atomically
 replaces only the unfinished active session and leaves completed history intact.
 
 Only active sessions can be edited. Completion receives the final exercise
-state and an optional apply-to-template flag in one request; session updates,
+state in one request. When a source template exists, session updates,
 the `active → completed` transition, and template replacement run in one
 transaction. Repeating completion returns the existing completed session
-without changing `completedAt` or applying the template again.
+without changing `completedAt` or applying the template again. Without a source template, completion still saves the workout. `DELETE /api/sessions/:id/active` only removes the owning user’s active session and rejects cancellation after completion.
 
 Empty optional actual workout values are represented as `null`, not zero.
 Incomplete sets may have `actualReps = null`; a set marked completed requires

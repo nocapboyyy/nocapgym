@@ -160,6 +160,15 @@ export async function registerSessionRoutes(app: FastifyInstance, context: AppCo
     return reply.code(204).send();
   });
 
+  app.delete<{ Params: { id: string } }>('/api/sessions/:id/active', async (request, reply) => {
+    const where = { id: request.params.id, userId: request.user!.id };
+    const removed = await context.prisma.workoutSession.deleteMany({ where: { ...where, status: 'active' } });
+    if (!removed.count && await context.prisma.workoutSession.findFirst({ where })) {
+      throw conflict('Завершённую тренировку нельзя отменить');
+    }
+    return reply.code(204).send();
+  });
+
   app.post<{ Params: { id: string } }>('/api/sessions/:id/complete', async (request) => {
     const payload = sessionCompleteSchema.parse(request.body);
 
@@ -190,8 +199,7 @@ export async function registerSessionRoutes(app: FastifyInstance, context: AppCo
         include: sessionInclude
       });
 
-      if (payload.applyToTemplate) {
-        if (!completed.templateId) throw conflict('У тренировки нет исходного плана');
+      if (completed.templateId) {
         const ownedTemplate = await tx.workoutTemplate.findFirst({
           where: { id: completed.templateId, userId: request.user!.id }
         });
